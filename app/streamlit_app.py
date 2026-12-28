@@ -49,9 +49,8 @@ selected_sku = st.sidebar.selectbox("SKU", sku_options)
 
 st.sidebar.markdown("---")
 st.sidebar.caption(
-    "Data note: the dataset for this engagement was not attached to the brief "
-    "on the platform, so this build uses a synthetic dataset generated to match "
-    "the exact schema in Appendix A (mentor notified)."
+    "Data note: the data is synthetic. It follows the table format in the "
+    "project brief."
 )
 
 # ---------------------------------------------------------------------------
@@ -100,7 +99,7 @@ with tab1:
         ))
         fig.update_layout(height=450, xaxis_title="Week", yaxis_title="Units / week",
                            title=f"{selected_sku} — actual, baseline, and model forecast")
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
         beats = fc["model_beats_baseline"].iloc[0] if len(fc) else None
         if beats is not None:
@@ -126,7 +125,7 @@ with tab2:
     fig2.add_hline(y=0.5, line_dash="dot", line_color="gray")
     fig2.add_vline(x=0.5, line_dash="dot", line_color="gray")
     fig2.update_layout(height=500)
-    st.plotly_chart(fig2, use_container_width=True)
+    st.plotly_chart(fig2, width="stretch")
 
 with tab3:
     st.subheader("Prioritised action list")
@@ -148,7 +147,7 @@ with tab3:
                 "stockout_risk": "{:.2f}", "overstock_risk": "{:.2f}",
                 "revenue_at_stake_inr": "₹{:,.0f}",
             }),
-            use_container_width=True, height=450,
+            width="stretch", height=450,
         )
 
 st.markdown("---")

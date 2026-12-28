@@ -33,6 +33,13 @@ def wape(actual, pred):
 def build_weekly_series(analysis_df: pd.DataFrame) -> pd.DataFrame:
     df = analysis_df.copy()
     df["week_start"] = df["date"].dt.to_period("W-MON").dt.start_time
+
+    # keep only full weeks: the first and last weeks in the data have 2-3 days,
+    # and a half-empty week looks like a sudden fall in sales
+    days_in_week = df.groupby("week_start")["date"].nunique()
+    full_weeks = days_in_week[days_in_week == 7].index
+    df = df[df["week_start"].isin(full_weeks)]
+
     weekly = (
         df.groupby(["sku_id", "category", "week_start"], as_index=False)
         .agg(units_sold=("units_sold", "sum"),
@@ -82,10 +89,38 @@ def seasonal_naive_forecast(history: pd.Series, horizon: int, lag_weeks: int = S
     return np.array(preds)
 
 
+def predict_week_by_week(model, history, weeks, cat_code, feature_cols):
+    """Forecast the given weeks for one SKU. Each prediction is added to the
+    history and becomes a lag for the next week, so the model never sees the
+    real sales of the weeks it is forecasting."""
+    extended = list(history)
+    preds = []
+    for wk in weeks:
+        woy = wk.isocalendar()[1]
+        row = pd.DataFrame([{
+            "lag_1": extended[-1] if len(extended) >= 1 else 0,
+            "lag_2": extended[-2] if len(extended) >= 2 else 0,
+            "lag_4": extended[-4] if len(extended) >= 4 else 0,
+            "lag_8": extended[-8] if len(extended) >= 8 else 0,
+            "roll_mean_4": np.mean(extended[-4:]) if len(extended) >= 1 else 0,
+            "roll_mean_8": np.mean(extended[-8:]) if len(extended) >= 1 else 0,
+            "roll_std_4": np.std(extended[-4:], ddof=1) if len(extended) >= 2 else 0,
+            "sin_woy": np.sin(2 * np.pi * woy / 52), "cos_woy": np.cos(2 * np.pi * woy / 52),
+            "month": wk.month, "promo_flag": 0, "is_holiday": 0,
+            "category_code": cat_code,
+        }])[feature_cols]
+        pred = max(0.0, float(model.predict(row)[0]))
+        preds.append(pred)
+        extended.append(pred)
+    return preds
+
+
 def rolling_origin_backtest(weekly_feat: pd.DataFrame, n_folds=4, fold_gap=6):
     """
     Rolling-origin backtest: repeatedly pick a cutoff week, train on everything
-    before it, predict the next `fold_gap` weeks, compare baseline vs model.
+    before it, predict the next `fold_gap` weeks the same way as the real
+    forecast (week by week, on the model's own predictions), and compare the
+    baseline with the model.
     """
     feature_cols = [
         "lag_1", "lag_2", "lag_4", "lag_8",
@@ -121,16 +156,16 @@ def rolling_origin_backtest(weekly_feat: pd.DataFrame, n_folds=4, fold_gap=6):
         test_valid = test.dropna(subset=feature_cols)
         if test_valid.empty:
             continue
-        model_pred = model.predict(test_valid[feature_cols])
-        model_pred = np.clip(model_pred, 0, None)
 
-        # seasonal-naive baseline for the same test rows, computed per-SKU from
-        # history strictly before the cutoff (no leakage)
-        baseline_preds = []
+        # model and seasonal-naive baseline for the same test rows, computed
+        # per-SKU from history strictly before the cutoff (no leakage)
+        model_pred, baseline_preds = [], []
         for sku_id, sub_test in test_valid.groupby("sku_id"):
             hist = weekly_feat[
                 (weekly_feat["sku_id"] == sku_id) & (weekly_feat["week_start"] < cutoff)
             ].sort_values("week_start")["units_sold"]
+            model_pred.extend(predict_week_by_week(
+                model, hist, sub_test["week_start"], sub_test["category_code"].iloc[0], feature_cols))
             preds = seasonal_naive_forecast(hist, len(sub_test))
             baseline_preds.extend(preds[: len(sub_test)])
 
@@ -172,30 +207,8 @@ def forecast_forward(weekly_feat, model, resid_std, feature_cols, horizon=HORIZO
         # seasonal-naive forecast for this SKU
         naive_preds = seasonal_naive_forecast(pd.Series(history), horizon)
 
-        # iterative model forecast: predict week by week, feeding predictions
-        # back in as lags (standard approach for multi-step ahead)
-        extended = history.copy()
-        model_preds = []
-        for i, wk in enumerate(future_weeks):
-            lag_1 = extended[-1] if len(extended) >= 1 else 0
-            lag_2 = extended[-2] if len(extended) >= 2 else 0
-            lag_4 = extended[-4] if len(extended) >= 4 else 0
-            lag_8 = extended[-8] if len(extended) >= 8 else 0
-            roll_mean_4 = np.mean(extended[-4:]) if len(extended) >= 1 else 0
-            roll_mean_8 = np.mean(extended[-8:]) if len(extended) >= 1 else 0
-            roll_std_4 = np.std(extended[-4:]) if len(extended) >= 2 else 0
-            woy = wk.isocalendar()[1]
-            row = pd.DataFrame([{
-                "lag_1": lag_1, "lag_2": lag_2, "lag_4": lag_4, "lag_8": lag_8,
-                "roll_mean_4": roll_mean_4, "roll_mean_8": roll_mean_8,
-                "roll_std_4": roll_std_4,
-                "sin_woy": np.sin(2 * np.pi * woy / 52), "cos_woy": np.cos(2 * np.pi * woy / 52),
-                "month": wk.month, "promo_flag": 0, "is_holiday": 0,
-                "category_code": cat_code,
-            }])[feature_cols]
-            pred = max(0.0, float(model.predict(row)[0]))
-            model_preds.append(pred)
-            extended.append(pred)
+        # model forecast: week by week, feeding predictions back in as lags
+        model_preds = predict_week_by_week(model, history, future_weeks, cat_code, feature_cols)
 
         for i, wk in enumerate(future_weeks):
             results.append(dict(

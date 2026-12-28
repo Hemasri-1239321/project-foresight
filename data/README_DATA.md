@@ -1,11 +1,8 @@
 # Project FORESIGHT — Synthetic Dataset
 
-**This dataset was generated to match the schema in Appendix A of the Project
-FORESIGHT brief, because no dataset was attached to the brief/instructions
-in Zidio.** Check with your mentor (Chandan Mishra) in case the real
-NorthBay Living extract exists somewhere on the platform — if it turns up,
-swap it in; your pipeline code should not need to change since the columns
-match exactly.
+This dataset is synthetic. It follows the table format in Appendix A of the
+project brief, so a real extract with the same columns can replace it without
+any code changes.
 
 ## Files
 
@@ -16,7 +13,7 @@ match exactly.
 | `calendar.csv` | 600 | one row per date (2023-01-01 to 2024-08-22) |
 | `inventory_snapshots.csv` | ~10,200 | one row per SKU per week |
 
-## Known data-quality issues (intentional — this is your cleaning work)
+## Data-quality issues, added on purpose
 
 - `sales_daily.unit_price`: ~2% missing (NaN)
 - `sales_daily`: ~0.3% duplicate rows, ~0.1% fat-finger outliers in
@@ -39,9 +36,9 @@ match exactly.
 - Per-SKU trend: ~15% declining ("dead stock" candidates), ~30% growing
   ("best sellers"), rest flat
 - ~15% of SKUs launched partway through the history (new SKUs with short
-  history — good for testing your "sparse history" fallback logic)
+  history — good for testing the fallback for short histories)
 - Inventory snapshots simulate a simple reorder-point/lead-time cycle, so
-  you'll see genuine stockouts and overstock situations to detect
+  there are stockout and overstock cases to detect
 
 ## Regenerating
 
