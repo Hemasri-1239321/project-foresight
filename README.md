@@ -2,6 +2,8 @@
 
 Foresight forecasts the weekly sales of 120 products for the next 6 weeks and shows which ones to reorder. It was a project in the Zidio Data Science & Analytics internship (August to November 2026), for a home-products brand called NorthBay Living.
 
+**Live dashboard:** https://foresight-hemasri.streamlit.app
+
 | Result | Value |
 |---|---|
 | Forecast error (WAPE), LightGBM | **0.195** |
