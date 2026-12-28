@@ -76,7 +76,22 @@ tab1, tab2, tab3 = st.tabs(["📈 Forecast vs Actual", "🎯 Risk Grid", "📋 R
 
 with tab1:
     if selected_sku == "All":
-        st.info("Select a specific SKU in the sidebar to see its forecast vs actual chart.")
+        # total of every product in view, so the first screen already has a chart
+        in_view = risk_f["sku_id"]
+        total = weekly[weekly["sku_id"].isin(in_view)].groupby("week_start")["units_sold"].sum()
+        ahead = forecast[forecast["sku_id"].isin(in_view)].groupby("week_start")[
+            ["forecast_baseline", "chosen_forecast"]].sum()
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=total.index, y=total, mode="lines",
+                                 name="Actual demand", line=dict(color="#8a94a6")))
+        fig.add_trace(go.Scatter(x=ahead.index, y=ahead["forecast_baseline"], mode="lines",
+                                 name="Seasonal-naive baseline", line=dict(color="orange", dash="dash")))
+        fig.add_trace(go.Scatter(x=ahead.index, y=ahead["chosen_forecast"], mode="lines",
+                                 name="Model forecast", line=dict(color="#4B4EFC")))
+        fig.update_layout(height=450, xaxis_title="Week", yaxis_title="Units / week",
+                          title="All products in view — actual, baseline, and model forecast")
+        st.plotly_chart(fig, width="stretch")
+        st.caption("Pick one SKU in the sidebar to see its own chart.")
         top_skus = risk_f.sort_values("revenue_at_stake_inr", ascending=False).head(5)["sku_id"].tolist()
         st.write("Top SKUs by revenue at stake in this view:", ", ".join(top_skus) if top_skus else "—")
     else:
@@ -85,7 +100,7 @@ with tab1:
 
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=hist["week_start"], y=hist["units_sold"],
-                                  mode="lines", name="Actual demand", line=dict(color="black")))
+                                  mode="lines", name="Actual demand", line=dict(color="#8a94a6")))
         fig.add_trace(go.Scatter(x=fc["week_start"], y=fc["forecast_baseline"],
                                   mode="lines", name="Seasonal-naive baseline",
                                   line=dict(color="orange", dash="dash")))
@@ -95,7 +110,7 @@ with tab1:
             x=pd.concat([fc["week_start"], fc["week_start"][::-1]]),
             y=pd.concat([fc["forecast_upper"], fc["forecast_lower"][::-1]]),
             fill="toself", fillcolor="rgba(75,78,252,0.15)", line=dict(width=0),
-            name="80% interval", showlegend=True,
+            mode="lines", name="80% interval", showlegend=True,
         ))
         fig.update_layout(height=450, xaxis_title="Week", yaxis_title="Units / week",
                            title=f"{selected_sku} — actual, baseline, and model forecast")
