@@ -1,0 +1,20 @@
+name: Move files into their folders
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          git config user.name "$(git log -1 --format=%an)"
+          git config user.email "$(git log -1 --format=%ae)"
+          git mv -f streamlit_app.py app/
+          git mv -f forecast.csv README_DATA.md risk_scored.csv weekly_history.csv data/
+          git mv -f backtest_results.csv model_summary.md risk_summary.md reports/
+          git mv -f forecast.py src/
+          git commit -m "Move files into their folders"
+          git push
