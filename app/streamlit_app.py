@@ -60,12 +60,21 @@ risk_f = risk if selected_cat == "All" else risk[risk["category"] == selected_ca
 if selected_sku != "All":
     risk_f = risk_f[risk_f["sku_id"] == selected_sku]
 
+def rupees(x):
+    """Short form, so the number fits on small screens: 13698119 -> ₹13.7M"""
+    if x >= 1e6:
+        return f"₹{x / 1e6:.1f}M"
+    if x >= 1e3:
+        return f"₹{x / 1e3:.0f}K"
+    return f"₹{x:.0f}"
+
+
 col1, col2, col3, col4 = st.columns(4)
 col1.metric("SKUs in view", f"{risk_f['sku_id'].nunique()}")
-col2.metric("Sales at risk (stockouts)", f"₹{risk_f['sales_at_risk_inr'].sum():,.0f}")
-col3.metric("Capital locked (overstock)", f"₹{risk_f['capital_locked_inr'].sum():,.0f}")
+col2.metric("Sales at risk", rupees(risk_f["sales_at_risk_inr"].sum()), help="Sales we could lose because stock runs out")
+col3.metric("Capital locked", rupees(risk_f["capital_locked_inr"].sum()), help="Money stuck in extra stock")
 n_reorder = (risk_f["quadrant"] == "Reorder now").sum()
-col4.metric("SKUs to reorder now", n_reorder)
+col4.metric("SKUs to reorder", n_reorder)
 
 st.markdown("---")
 
